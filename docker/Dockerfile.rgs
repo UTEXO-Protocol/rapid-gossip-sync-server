@@ -1,8 +1,28 @@
-FROM rust:1.70
+FROM rust:1.85-bookworm AS builder
 
-WORKDIR /usr/src/app
+WORKDIR /app
 
-COPY Cargo.toml Cargo.toml
-COPY src/ src/
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends pkg-config libssl-dev && \
+	rm -rf /var/lib/apt/lists/*
 
-RUN cargo install --path .
+COPY . .
+
+RUN cargo build --release && \
+	strip target/release/rapid-gossip-sync-server
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends ca-certificates libssl3 && \
+	rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY --from=builder /app/target/release/rapid-gossip-sync-server /usr/local/bin/rapid-gossip-sync-server
+
+ENV RAPID_GOSSIP_SYNC_SERVER_CACHES_PATH=/data/rgs
+
+VOLUME ["/data/rgs"]
+
+ENTRYPOINT ["rapid-gossip-sync-server"]
